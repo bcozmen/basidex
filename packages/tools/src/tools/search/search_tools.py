@@ -1,5 +1,5 @@
-from ranking import rrf_fusion
-from serialization.serializer import (
+from .ranking import mmr as mmr_select, rrf_fusion
+from .serialization.serializer import (
     normalize_results,
     normalize_serialize_query_results,
     serialize_internal_documents,
@@ -72,7 +72,7 @@ class SearchTools:
 
     # ========================== Backend Search Methods ==========================
     def _embed_query(self, query):
-        return self.embedder.embed_query(query)[0]
+        return self.embedder.embed_query(query, instruction=self.instruction)
 
     def _vector(self, query, top_k, mmr=True):
         query_embedding = self._embed_query(query)
@@ -85,8 +85,8 @@ class SearchTools:
         )
         results = normalize_results(results)
 
-        if mmr:
-            results = mmr(query_embedding, results, top_k, lambda_param=self.mmr_lambda)
+        if mmr and results:
+            results = mmr_select(query_embedding, results, top_k, lambda_param=self.mmr_lambda)
         return results[:top_k]
 
     def _full_text(self, query, top_k):
@@ -95,8 +95,8 @@ class SearchTools:
             identifiers={"label": "Document", "index_name": "document_fulltext"},
             search_query=query,
             limit=top_k,
-        )[:top_k]
-        return normalize_results(results)
+        )
+        return normalize_results(results)[:top_k]
 
     def _query(self, query):
         results = self.backend.execute(query)

@@ -1,12 +1,10 @@
 import numpy as np
-from schemas.documents import InternalDocument
+from ..schemas.documents import InternalDocument
 
 EPSILON = 1e-10
 
 
-def mmr(
-    query_embedding, results: list[InternalDocument], top_k, lambda_param
-) -> list[InternalDocument]:
+def mmr(query_embedding, results: list[InternalDocument], top_k, lambda_param) -> list[InternalDocument]:
     """
     Maximal Marginal Relevance.
 
@@ -17,13 +15,12 @@ def mmr(
     """
 
     # Extract embeddings
+    query_embedding = np.asarray(query_embedding, dtype=np.float32).reshape(-1)
     embeddings = np.asarray([doc.embedding for doc in results], dtype=np.float32)
     if embeddings.ndim != 2 or embeddings.shape[1] != query_embedding.shape[0]:
         raise ValueError(
             "Embeddings must be a 2D array with the same dimension as the query embedding."
         )
-    query_embedding = np.asarray(query_embedding, dtype=np.float32).reshape(-1)
-
     # Normalize embeddings for cosine similarity
     embeddings /= np.maximum(np.linalg.norm(embeddings, axis=1, keepdims=True), EPSILON)
     query_embedding /= max(np.linalg.norm(query_embedding), EPSILON)

@@ -1,9 +1,7 @@
-from schemas.documents import InternalDocument
+from ..schemas.documents import InternalDocument
 
 
-def rrf_fusion(
-    result_lists: list[list[InternalDocument]], top_k: int, k: int = 60
-) -> list[InternalDocument]:
+def rrf_fusion(result_lists: list[list[InternalDocument]], top_k: int, k: int = 60) -> list[InternalDocument]:
     """
     Reciprocal Rank Fusion.
 

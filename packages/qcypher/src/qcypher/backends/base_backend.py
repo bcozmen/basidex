@@ -16,7 +16,7 @@ class BaseBackend(ABC):
         return False
 
     @abstractmethod
-    def execute(self, name, identifiers=None, **vars):
+    def execute(self, query_name, identifiers=None, **vars):
         """\\str -> execute directly
         str -> execute with identifiers
         """

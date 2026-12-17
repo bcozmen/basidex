@@ -9,7 +9,7 @@ class QueryRegistry:
 
     def __init__(self, path=None, extensions=[".cypher"]):
         if path is None:
-            path = Path(__file__).parent / "queries"
+            path = Path(__file__).parent.parent / "queries"
         self.path = Path(path)
         self.extensions = normalize_extensions(extensions)
 

@@ -3,6 +3,7 @@ import re
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder, PromptTemplate
 
 from ..base_backend import BaseBackend
+from ...registry.utils import replace_identifiers
 
 
 class LangChainBackend(BaseBackend):
@@ -18,10 +19,26 @@ class LangChainBackend(BaseBackend):
     def _is_read_only(self):
         return True
 
-    def execute(self, name, identifiers=None, **vars):
-        query, extension = self.query_registry.load(name, identifiers)
+    def execute(self, query_name, identifiers=None, **vars):
+        query, extension = self.query_registry.load(query_name)
 
         if identifiers is not None:
+            if extension == "chat":
+                parts = re.split(
+                    r"(\\placeholder\{[a-zA-Z_][a-zA-Z0-9_]*\})", query
+                )
+                query = "".join(
+                    part
+                    if part.startswith("\\placeholder{")
+                    else replace_identifiers(
+                        self.query_registry.IDENTIFIER_PATTERN, part, identifiers
+                    )
+                    for part in parts
+                )
+            else:
+                query = replace_identifiers(
+                    self.query_registry.IDENTIFIER_PATTERN, query, identifiers
+                )
             return query
 
         if extension == "prompt":

@@ -21,11 +21,11 @@ class Neo4jBackend(BaseBackend):
     def close(self):
         self.driver.close()
 
-    def execute(self, name, identifiers=None, **params):
-        if name.startswith("\\"):
-            query = name[1:]
+    def execute(self, query_name, identifiers=None, **params):
+        if query_name.startswith("\\"):
+            query = query_name[1:]
         else:
-            query, _ = self.query_registry.load(name, identifiers)
+            query, _ = self.query_registry.load(query_name, identifiers)
 
         with self.get_session() as session:
             result = session.run(query, **params)

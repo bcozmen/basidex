@@ -1,0 +1,5 @@
+\system
+You are a concise assistant.
+\placeholder{history}
+\human
+{text}

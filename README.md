@@ -51,20 +51,11 @@ uv run --package archivist archivist
 uv run --package librarian librarian
 ```
 
-Run the test suite and quality tools:
+Run the test suite and type checks:
 
 ```sh
 uv run pytest
-uv run ruff check .
-uv run ruff format . --check
 uv run mypy packages apps
-```
-
-Format files and apply safe Ruff lint fixes when you intend to change code:
-
-```sh
-uv run ruff format .
-uv run ruff check . --fix
 ```
 
 Build source distributions and wheels for every member:
@@ -207,9 +198,8 @@ UV_PYTHON=3.13 uv run pytest
 CI runs, for each version:
 
 1. Syncs all workspace projects from the committed lockfile.
-2. Checks Ruff lint and formatting.
-3. Runs pytest and mypy.
-4. Builds every package.
+2. Runs pytest and mypy.
+3. Builds every package.
 
 The workflow runs on pushes to `main` and pull requests targeting `main`.
 
@@ -227,11 +217,9 @@ Run them manually across the repository:
 uv run pre-commit run --all-files
 ```
 
-Ruff is used directly in CI; the pre-commit hooks are for local feedback. The hook pins Ruff separately from the root uv dependency, so keep those versions aligned when upgrading tooling.
-
 Key configuration lives in:
 
-- [pyproject.toml](pyproject.toml): workspace members, shared dev tools, Ruff, pytest, and mypy.
+- [pyproject.toml](pyproject.toml): workspace members, shared dev tools, pytest, and mypy.
 - [uv.lock](uv.lock): exact dependency versions and hashes. Do not edit by hand.
 - [.python-version](.python-version): local default Python version.
 - [.github/workflows/ci.yml](.github/workflows/ci.yml): automated checks and supported CI Python versions.

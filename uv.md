@@ -11,16 +11,15 @@ A practical guide to building a Python monorepo with modern tooling. It explains
 5. [Configure the uv workspace](#5-configure-the-uv-workspace)
 6. [Configure dependencies between projects](#6-configure-dependencies-between-projects)
 7. [Add shared development tools](#7-add-shared-development-tools)
-8. [Configure Ruff](#8-configure-ruff)
-9. [Configure pytest](#9-configure-pytest)
-10. [Configure mypy](#10-configure-mypy)
-11. [Configure pre-commit](#11-configure-pre-commit)
-12. [Configure GitHub Actions](#12-configure-github-actions)
-13. [Review the final project structure](#13-review-the-final-project-structure)
-14. [Install and verify everything](#14-install-and-verify-everything)
-15. [Everyday command cheat sheet](#15-everyday-command-cheat-sheet)
-16. [Workspace or separate environments?](#16-workspace-or-separate-environments)
-17. [Recommended learning order](#17-recommended-learning-order)
+8. [Configure pytest](#8-configure-pytest)
+9. [Configure mypy](#9-configure-mypy)
+10. [Configure pre-commit](#10-configure-pre-commit)
+11. [Configure GitHub Actions](#11-configure-github-actions)
+12. [Review the final project structure](#12-review-the-final-project-structure)
+13. [Install and verify everything](#13-install-and-verify-everything)
+14. [Everyday command cheat sheet](#14-everyday-command-cheat-sheet)
+15. [Workspace or separate environments?](#15-workspace-or-separate-environments)
+16. [Recommended learning order](#16-recommended-learning-order)
 
 ## 1. Tooling overview
 
@@ -29,7 +28,6 @@ A practical guide to building a Python monorepo with modern tooling. It explains
 | `uv` | Python and dependency management |
 | `pytest` | Automated testing |
 | `pytest-cov` | Test coverage |
-| Ruff | Linting, formatting, and import sorting |
 | `mypy` | Static type checking |
 | `pre-commit` | Automatic checks before commits |
 | Git | Version control |
@@ -39,7 +37,6 @@ A useful distinction:
 
 - `uv` manages your environment and dependencies.
 - `pytest` checks whether your code works.
-- Ruff checks whether your code follows quality rules.
 - `mypy` checks whether your type annotations are consistent.
 - Git tracks your changes.
 - GitHub Actions automatically verifies your project.
@@ -242,7 +239,7 @@ from ai_api import ...
 To avoid installing development tools separately for all six projects, add them to the root development dependency group:
 
 ```bash
-uv add --dev pytest pytest-cov ruff mypy pre-commit
+uv add --dev pytest pytest-cov mypy pre-commit
 ```
 
 The root `pyproject.toml` will contain something similar to:
@@ -254,7 +251,6 @@ dev = [
     "pre-commit>=4.0",
     "pytest>=8.0",
     "pytest-cov>=6.0",
-    "ruff>=0.9",
 ]
 ```
 
@@ -266,91 +262,13 @@ A dependency group collects dependencies useful during development that are not 
 [dependency-groups]
 dev = [
     "pytest",
-    "ruff",
     "mypy",
 ]
 ```
 
 Your production application does not need `pytest` just because you use it to test the application.
 
-## 8. Configure Ruff
-
-Ruff combines linting, formatting, import sorting, and many common code-quality checks.
-
-Add this to the root `pyproject.toml`:
-
-```toml
-[tool.ruff]
-line-length = 100
-target-version = "py312"
-
-[tool.ruff.lint]
-select = [
-    "E",      # pycodestyle errors
-    "F",      # pyflakes
-    "I",      # import sorting
-    "UP",     # modern Python syntax
-    "B",      # common bug patterns
-    "SIM",    # simplification
-]
-
-[tool.ruff.format]
-quote-style = "double"
-indent-style = "space"
-```
-
-| Rule | Purpose |
-| --- | --- |
-| `E` | Detect style errors |
-| `F` | Detect programming mistakes |
-| `I` | Sort imports |
-| `UP` | Suggest modern Python syntax |
-| `B` | Detect likely bugs |
-| `SIM` | Simplify code |
-
-For example, Ruff can organize imports. Before:
-
-```python
-import os
-import json
-import sys
-```
-
-After:
-
-```python
-import json
-import os
-import sys
-```
-
-Run linting:
-
-```bash
-uv run ruff check .
-```
-
-Automatically fix supported issues:
-
-```bash
-uv run ruff check . --fix
-```
-
-Format the code:
-
-```bash
-uv run ruff format .
-```
-
-Check formatting without modifying files:
-
-```bash
-uv run ruff format . --check
-```
-
-See the [Ruff documentation](https://docs.astral.sh/ruff/).
-
-## 9. Configure pytest
+## 8. Configure pytest
 
 pytest automatically discovers and runs tests. Add this to the root `pyproject.toml`:
 
@@ -444,7 +362,7 @@ tests/
 
 This gives each package ownership of its own tests while keeping cross-package tests at the root.
 
-## 10. Configure mypy
+## 9. Configure mypy
 
 Add this to the root `pyproject.toml`:
 
@@ -483,24 +401,9 @@ uv run mypy packages apps
 
 For a large project, increase strictness gradually rather than introducing every strict rule immediately. mypy is a static checker, not a runtime safety mechanism; it does not validate external data at runtime.
 
-## 11. Configure pre-commit
+## 10. Configure pre-commit
 
-Pre-commit can run Ruff automatically when you commit, helping catch formatting issues before they enter the repository.
-
-Create `.pre-commit-config.yaml`:
-
-```yaml
-repos:
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.15.0
-    hooks:
-      - id: ruff-check
-        args: [--fix]
-
-      - id: ruff-format
-```
-
-The version is an example pin; choose a current compatible release when setting this up.
+Add the hooks you want to run to `.pre-commit-config.yaml`. Pre-commit runs the configured hooks when you commit.
 
 Install the hooks:
 
@@ -508,7 +411,7 @@ Install the hooks:
 uv run pre-commit install
 ```
 
-Now pre-commit runs the configured checks when you execute a Git commit, for example:
+For example, after configuring hooks, run a Git commit:
 
 ```bash
 git commit -m "Add tool manager"
@@ -522,7 +425,7 @@ uv run pre-commit run --all-files
 
 If a hook modifies files, review the changes and commit them.
 
-## 12. Configure GitHub Actions
+## 11. Configure GitHub Actions
 
 Create `.github/workflows/ci.yml`:
 
@@ -553,12 +456,6 @@ jobs:
       - name: Install dependencies
         run: uv sync --all-packages --locked
 
-      - name: Ruff lint
-        run: uv run ruff check .
-
-      - name: Ruff format
-        run: uv run ruff format . --check
-
       - name: Tests
         run: uv run pytest
 
@@ -571,7 +468,7 @@ jobs:
 
 This runs quality checks when you push code or open a pull request. For production, pin GitHub Actions to reviewed commit SHAs rather than relying indefinitely on mutable version tags.
 
-## 13. Review the final project structure
+## 12. Review the final project structure
 
 After completing the setup, the structure should look approximately like this:
 
@@ -625,7 +522,7 @@ my-monorepo/
 └── README.md
 ```
 
-## 14. Install and verify everything
+## 13. Install and verify everything
 
 Once the configuration is complete, synchronize the workspace:
 
@@ -641,12 +538,10 @@ Check the dependency tree:
 uv tree
 ```
 
-Run the tests, formatter, linter, and type checker:
+Run the tests and type checker:
 
 ```bash
 uv run pytest
-uv run ruff format . --check
-uv run ruff check .
 uv run mypy packages apps
 ```
 
@@ -671,7 +566,7 @@ uv run --package clerk clerk
 
 Repeat for Archivist and Librarian.
 
-## 15. Everyday command cheat sheet
+## 14. Everyday command cheat sheet
 
 ### uv
 
@@ -699,15 +594,6 @@ uv run pytest -k "manager"
 uv run pytest --cov
 ```
 
-### Ruff
-
-```bash
-uv run ruff check .
-uv run ruff check . --fix
-uv run ruff format .
-uv run ruff format . --check
-```
-
 ### mypy
 
 ```bash
@@ -723,7 +609,7 @@ git commit -m "Your message"
 git push
 ```
 
-## 16. Workspace or separate environments?
+## 15. Workspace or separate environments?
 
 uv workspaces share a single dependency resolution. This is ideal when:
 
@@ -736,17 +622,16 @@ However, if Clerk eventually requires a dependency version incompatible with Arc
 
 For now, start with a workspace. It fits this six-component architecture well. See the [uv documentation](https://docs.astral.sh/uv/concepts/projects/workspaces/).
 
-## 17. Recommended learning order
+## 16. Recommended learning order
 
 Do not try to master everything simultaneously. Learn in this order:
 
 1. uv — projects, workspaces, dependencies, and lockfiles.
 2. Python packaging — modules, packages, imports, and `src` layout.
 3. pytest — fixtures, parametrization, mocking, and integration tests.
-4. Ruff — linting, formatting, and configuration.
-5. Type hints and mypy — typing larger projects.
-6. Git and pre-commit — consistent development workflow.
-7. GitHub Actions — automated testing and deployment.
+4. Type hints and mypy — typing larger projects.
+5. Git and pre-commit — consistent development workflow.
+6. GitHub Actions — automated testing and deployment.
 
 ## Final recommendation
 
@@ -759,8 +644,6 @@ Keep the initial tooling deliberately simple:
 | Dependencies | uv |
 | Testing | pytest |
 | Coverage | pytest-cov |
-| Formatting | Ruff |
-| Linting | Ruff |
 | Type checking | mypy |
 | Git hooks | pre-commit |
 | CI | GitHub Actions |
@@ -772,5 +655,4 @@ Avoid adding too many tools before you have actual application code. The next im
 - [uv — Projects and workspaces](https://docs.astral.sh/uv/concepts/projects/)
 - [uv — Workspaces](https://docs.astral.sh/uv/concepts/projects/workspaces/)
 - [pytest](https://docs.pytest.org/)
-- [Ruff](https://docs.astral.sh/ruff/)
 - [mypy](https://mypy.readthedocs.io/)

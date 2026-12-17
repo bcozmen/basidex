@@ -4,8 +4,7 @@ import pytest
 from archivist import main as archivist_main
 from clerk import main as clerk_main
 from librarian import main as librarian_main
-from models import hello as models_hello
-from qcypher import hello as qcypher_hello
+from qcypher import LangChainBackend, Neo4jBackend
 
 
 @pytest.mark.parametrize(
@@ -24,12 +23,6 @@ def test_app_entry_points(
     assert capsys.readouterr().out == expected
 
 
-@pytest.mark.parametrize(
-    ("hello", "expected"),
-    [
-        (models_hello, "Hello from models!"),
-        (qcypher_hello, "Hello from qcypher!"),
-    ],
-)
-def test_library_entry_points(hello: Callable[[], str], expected: str) -> None:
-    assert hello() == expected
+def test_qcypher_exports_its_backend_api() -> None:
+    assert LangChainBackend.__name__ == "LangChainBackend"
+    assert Neo4jBackend.__name__ == "Neo4jBackend"

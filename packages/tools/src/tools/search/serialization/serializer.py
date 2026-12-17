@@ -1,13 +1,19 @@
-from schemas import InternalDocument, SearchResult
+from ..schemas import InternalDocument, SearchResult
+
+
+def _document_properties(result: dict) -> dict:
+    node = result["node"]
+    return node.get("properties", node)
 
 
 def _normalize_query_result(result: dict) -> SearchResult:
     """
     Convert backend query results into the public search result format.
     """
-    document = result["node"]
+    node = result["node"]
+    document = _document_properties(result)
     return SearchResult(
-        id=str(document["id"]),
+        id=str(document.get("id", node.get("id"))),
         body=document["body"],
         date=document["date"],
         file_name=document["file_name"],
@@ -28,7 +34,7 @@ def _normalize_result(result: dict) -> InternalDocument:
     """
     Convert backend documents into the internal document format.
     """
-    document = result["node"]
+    document = _document_properties(result)
     return InternalDocument(
         id=str(document["id"]),
         body=document["body"],

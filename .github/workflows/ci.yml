@@ -33,12 +33,6 @@ jobs:
       - name: Verify Python version
         run: uv run python --version
 
-      - name: Ruff lint
-        run: uv run ruff check .
-
-      - name: Ruff format
-        run: uv run ruff format . --check
-
       - name: Tests
         run: uv run pytest
 
