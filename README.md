@@ -66,9 +66,9 @@ For context, the [Fireworks CorporateBench leaderboard](https://fireworks.ai/spe
 | GPT-6 Astra | 82.0% ± 1.8 (avg@3) | $2.42 | 8m 53s |
 | Hy4 Flash — lowest listed cost and fastest | 75.9% ± 0.7 (avg@3) | $0.01 | 3m 17s |
 | GPT-6 Luna | 71.7% ± 3.5 (avg@3) | $0.04 | 7m 57s |
-| **Basidex — initial internal run** | **~65% accuracy** | **<$0.01 estimated; not measured** | **25s/task** |
+| **Basidex with Qwen4 35B A3B** | **~65% accuracy** | **<$0.01 estimated; not measured** | **25s/task** |
 
-Leaderboard scores use the official 128-task protocol averaged over three runs. Basidex's preliminary result used Librarian with a non-LLM-parsed, unenriched graph and is not directly comparable to those scores; its cost estimate is unmeasured.
+**Leaderboard scores use the official 128-task protocol averaged over three runs. Basidex's preliminary result used Librarian with a non-LLM-parsed, unenriched graph and is not directly comparable to those scores; its cost estimate is unmeasured.
 
 ## Projects
 
