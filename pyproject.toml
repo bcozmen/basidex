@@ -57,4 +57,5 @@ markers = [
     "unit: Unit tests",
     "integration: Integration tests",
     "slow: Slow-running tests",
+    "online: Requires local LLM, embedding, reranker, and Neo4j services",
 ]

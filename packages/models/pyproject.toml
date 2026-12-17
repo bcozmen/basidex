@@ -7,7 +7,23 @@ authors = [
     { name = "bcozmen", email = "ozmenberkcan@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "langchain>=1.0",
+    "langchain-openai>=1.0",
+    "python-dotenv>=1.0",
+    "qcypher",
+    "requests>=2.32",
+]
+
+[dependency-groups]
+test = [
+    "pytest>=9.0",
+    "tools",
+]
+
+[tool.uv.sources]
+qcypher = { workspace = true }
+tools = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.13.14,<0.14.0"]
