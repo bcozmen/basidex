@@ -1,9 +1,3 @@
-# ModelManager example
+# Models example
 
-From the workspace root, run:
-
-```sh
-uv run --package models python packages/models/examples/example.py
-```
-
-The example calls the configured chat and embedding services, then creates a LangChain agent with a small local demo tool. It loads `.env.dev` by default; set `BASIDEX_ENV_FILE` to use another dotenv file. See the [Models package README](../README.md) for required configuration and implementation details.
+From the workspace root, run `uv run --package models python packages/models/examples/example.py`. It demonstrates chat, embeddings, and a LangChain agent with a local tool; configured model services are required. See the [Models README](../README.md) for environment variables.

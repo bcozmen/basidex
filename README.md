@@ -1,96 +1,92 @@
 # Basidex
 
-**An agentic, knowledge-graph RAG system for documents that keep changing.**
+**An agentic, knowledge-graph RAG system for evolving business documents.** Basidex aims to ingest documents, enrich a Neo4j knowledge graph, and answer questions with evidence from authorized sources.
 
-Basidex is designed to turn a growing collection of business documents into a searchable, richly connected knowledge base. A document-ingestion workflow will extract and normalize content, a background enrichment workflow will improve the graph over time, and a RAG agent will answer questions with evidence from that graph.
+> **Status:** early development. Core RAG libraries and examples are available; document ingestion, graph enrichment, the user-facing app, and per-user authorization are not implemented. This is not yet a production document platform.
 
-> **Project status:** active development. The RAG building blocks and runnable examples exist, but the end-user apps, ingestion pipeline, enrichment workflow, and chat UI are not implemented yet. This repository is not currently a ready-to-use document upload product.
-
-## The idea
+## Architecture
 
 ```mermaid
 flowchart LR
-    U[Documents, uploaded over time] --> C[Clerk · ingestion]
+    D[Documents] --> C[Clerk · ingestion]
     C --> G[(Neo4j knowledge graph)]
-    G --> A[Archivist · offline enrichment]
+    G --> A[Archivist · enrichment]
     A --> G
-    G --> L[Librarian · RAG agent]
-    L --> Q[Answers with document evidence]
-    L --> V[Cypher and graph exploration · planned]
+    G --> L[Librarian · RAG]
+    L --> R[Answers with evidence]
 ```
 
-- **Clerk** is the planned ingestion entry point. It is intended to accept common office files, PDFs, images, HTML, and structured data; use Docling, OCR/table/formula extraction, and vision-language models as appropriate; produce a canonical representation; and store graph-ready, embedded content. Users should be able to add more documents later. The ingestion pipeline is not implemented yet.
-- **Archivist** is the planned offline processing and enrichment app. It will use the RAG/model and graph tools to extract additional information from an initial database and later uploads, producing a richer graph. This workflow is not implemented yet.
-- **Librarian** is the planned user-facing RAG app. The core agent, retrieval tools, model manager, and Neo4j/query components are available as libraries and examples. The `librarian` CLI itself is still a scaffold; there is no chat frontend yet. A future interface is intended to show answers with citations, make agent activity and evidence inspectable, and support Cypher queries with graph visualization.
+- **Clerk** will parse and normalize uploads, preserve metadata and permissions, and add documents over time.
+- **Archivist** will extract facts and enrich the graph without widening access to restricted sources.
+- **Librarian** will retrieve authorized evidence and answer questions. Chat UI and graph exploration are planned.
 
-## Repository map
+## Goals and hardware target
 
-| Project | Role | Current status |
-| --- | --- | --- |
-| [Clerk](apps/clerk/README.md) | Document ingestion app | Placeholder CLI; ingestion planned |
-| [Archivist](apps/archivist/README.md) | Offline graph enrichment app | Placeholder CLI; workflow planned |
-| [Librarian](apps/librarian/README.md) | User-facing RAG app | Placeholder CLI; agent example is runnable |
-| [Docuflow](packages/docuflow/README.md) | Document parsing experiments | Early parser prototype |
-| [Models](packages/models/README.md) | LLM, embedding, reranking, and agent setup | Reusable implementation |
-| [Tools](packages/tools/README.md) | Search and retrieval tools | Reusable implementation |
-| [qcypher](packages/qcypher/README.md) | Query registry and Neo4j/LangChain backends | Reusable implementation |
-| [RAG agent example](examples/rag_agent/README.md) | Working example composition | Requires configured model services and Neo4j |
+Basidex aims to deliver strong answers at low operating cost. The expensive document parsing and knowledge-graph enrichment should happen in Archivist during initial setup and incrementally as new documents arrive; routine Librarian queries should stay comparatively lightweight.
 
-The repository is a [uv](https://docs.astral.sh/uv/) Python workspace. Each app and library is an independent project. The root [pyproject.toml](pyproject.toml) manages the workspace and shared development tools.
+The hardware anchor is a single **RTX 4090 (24 GB VRAM)**. The hard goal is to run every workload stage within 24 GB peak VRAM by loading and unloading models across their separate lifecycles. A softer goal is to keep the online LLM, embedding model, and reranker resident together in that budget. Quality and latency must remain acceptable.
 
-## Get started
+Candidate model stack:
 
-Requirements: Python 3.12+ and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+| Role | Candidate |
+| --- | --- |
+| Agent LLM | Qwen4-35B-A3B |
+| Embeddings | Qwen3-Embedding-4B |
+| Reranking | Qwen3-Reranker-4B |
+| Document understanding | Docling with RapidOCR, Layout Heron, Granite Vision 4.1, and TableFormer; alternatively PaddleOCR-VL-1.6 with Qwen3-VL-4B |
 
-From the repository root:
+
+## Authorization
+
+Authentication is expected to live in the API or an external identity provider; user nodes in Neo4j are not required. The server must enforce policy during retrieval across vector, full-text, hybrid, and Cypher queries. The eventual model may combine ABAC, groups, and individual grants. **Authorization is not implemented:** current examples use a single database identity and are for private test data only. Read-only credentials do not provide per-user access control.
+
+## Quick start
+
+Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv python install 3.12
 uv sync --all-packages --locked
+uv run --package tools python packages/tools/examples/example.py
 uv run pytest
 ```
 
-This installs all workspace projects and development dependencies. To try the retrieval algorithms without external services or a database:
+The tools example runs offline. To try the live RAG demo, configure model endpoints and Neo4j first; see the [RAG example guide](examples/rag_agent/README.md). The app commands are still greeting-only scaffolds.
 
-```sh
-uv run --package tools python packages/tools/examples/example.py
-```
+## Evaluation
 
-To run the RAG agent example, first configure model endpoints and Neo4j in a dotenv file (the default path is `.env.dev`; alternatively set `BASIDEX_ENV_FILE`). The required variables are `LLM_URL`, `EMBEDDING_URL`, `RERANKER_URL`, `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`, and `NEO4J_DATABASE`. The configured services must be reachable. For the agent's read-only graph access, use `NEO4J_RO_URI`, `NEO4J_RO_USERNAME`, `NEO4J_RO_PASSWORD`, and `NEO4J_RO_DATABASE` when separate read-only credentials are available.
+- **Development:** [CorporateBench](https://arxiv.org/abs/2608.27391), using its [Streamvibe](https://huggingface.co/datasets/epiq-ai-labs/epiq-laer-corporate-benchmark) company corpus (3,925 documents) as the approximately 4K-document development target. The benchmark also includes larger companies and reports separate knowledge-base and RAG results across tasks and scales.
+- **Product scale:** [EnterpriseRAG-Bench](https://github.com/onyx-dot-app/EnterpriseRAG-Bench) contains 500K+ synthetic enterprise documents and 500 questions; its [leaderboard](https://huggingface.co/spaces/onyx-dot-app/EnterpriseRAG-Bench-Leaderboard) provides a public comparison point.
 
-The graph must already contain the expected `Document` data and Neo4j indexes (`document_embeddings` vector index and `document_fulltext` full-text index). See the [RAG example setup](examples/rag_agent/README.md) for the expected document properties and run commands.
+For context, the [Fireworks CorporateBench leaderboard](https://fireworks.ai/specialized-intelligence-index/benchmarks/legal/epiq-laer-corporatebench), updated Dec 16, 2026, reports examples from its hosted evaluation:
 
-## Run the examples
+| System | Score | Cost/task | Duration/task |
+| --- | ---: | ---: | ---: |
+| GPT-6.1 Sol — highest listed | 82.2% ± 2.2 (avg@3) | $0.41 | 7m 17s |
+| GPT-6 Astra | 82.0% ± 1.8 (avg@3) | $2.42 | 8m 53s |
+| Hy4 Flash — lowest listed cost and fastest | 75.9% ± 0.7 (avg@3) | $0.01 | 3m 17s |
+| GPT-6 Luna | 71.7% ± 3.5 (avg@3) | $0.04 | 7m 57s |
+| **Basidex — initial internal run** | **~65% accuracy** | **<$0.01 estimated; not measured** | **25s/task** |
 
-The RAG example can be run from the workspace root:
+Leaderboard scores use the official 128-task protocol averaged over three runs. Basidex's preliminary result used Librarian with a non-LLM-parsed, unenriched graph and is not directly comparable to those scores; its cost estimate is unmeasured.
 
-```sh
-uv run python -m examples.rag_agent.embedding_example
-uv run python -m examples.rag_agent.agent_example
-```
+## Projects
 
-The embedding example contacts the model services. The agent example additionally connects to Neo4j and demonstrates vector, full-text, and hybrid retrieval through an agent. The model, query, and search packages also include offline examples; see their READMEs for details.
-
-The app commands are present for packaging smoke tests, but currently only print placeholder greetings:
-
-```sh
-uv run --package clerk clerk
-uv run --package archivist archivist
-uv run --package librarian librarian
-```
+| Project | Purpose | Status |
+| --- | --- | --- |
+| [Clerk](apps/clerk/README.md) | Document ingestion | Planned |
+| [Archivist](apps/archivist/README.md) | Offline graph enrichment | Planned |
+| [Librarian](apps/librarian/README.md) | User-facing RAG | Libraries/examples available; app planned |
+| [Docuflow](packages/docuflow/README.md) | Document parsing | Prototype |
+| [Models](packages/models/README.md) | LLMs, embeddings, agents | Implemented library |
+| [Tools](packages/tools/README.md) | Search and retrieval | Implemented library |
+| [qcypher](packages/qcypher/README.md) | Cypher and prompt backends | Implemented library |
 
 ## Development
 
 ```sh
-uv run pytest                 # tests
-uv build --all-packages       # build workspace distributions
-uv run pre-commit run --all-files
+uv run pytest
+uv build --all-packages
 ```
 
-CI runs tests and builds packages on Python 3.12, 3.13, and 3.14 on Linux; see the [workflow](.github/workflows/ci.yml). Workspace-wide mypy currently reports existing typing issues and duplicate example-module names, so it is not a CI gate yet. Keep dependency changes in the relevant project's `pyproject.toml` and update the committed [uv.lock](uv.lock) with uv. Do not edit the lockfile by hand.
-
-## Documentation
-
-- [Clerk](apps/clerk/README.md) · [Archivist](apps/archivist/README.md) · [Librarian](apps/librarian/README.md)
-- [Docuflow](packages/docuflow/README.md) · [Models](packages/models/README.md) · [Tools](packages/tools/README.md) · [qcypher](packages/qcypher/README.md)
-- [RAG agent example](examples/rag_agent/README.md)
+CI tests Python 3.12–3.14 on Linux. See [CI configuration](.github/workflows/ci.yml) and the project READMEs above for package-specific usage.

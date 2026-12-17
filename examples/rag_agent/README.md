@@ -1,19 +1,14 @@
 # RAG agent example
 
-This is the current runnable demonstration of the Librarian RAG composition. It uses `ModelManager` for chat, embeddings, and reranking; `SearchTools` for retrieval; and qcypher's `Neo4jBackend` and `LangChainBackend` for graph queries and the system prompt. The example exposes vector, full-text, and hybrid search as agent tools and asks two sample questions. It is not yet an interactive app or frontend.
+Runnable composition of `ModelManager`, `SearchTools`, and qcypher. It demonstrates an agent using vector, full-text, and hybrid search; it is a script with sample questions, not a chat app.
 
-## Configure services and data
+## Setup
 
-The `ModelManager` loads `.env.dev` from the workspace root by default. Set `BASIDEX_ENV_FILE` to use another dotenv file. Required variables are:
+Configure `.env.dev` at the workspace root (or set `BASIDEX_ENV_FILE`) with `LLM_URL`, `EMBEDDING_URL`, `RERANKER_URL`, `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`, and `NEO4J_DATABASE`. Optional `NEO4J_RO_URI`, `NEO4J_RO_USERNAME`, `NEO4J_RO_PASSWORD`, and `NEO4J_RO_DATABASE` select read-only credentials.
 
-- `LLM_URL` — OpenAI-compatible chat endpoint base URL
-- `EMBEDDING_URL` — OpenAI-compatible embeddings endpoint base URL
-- `RERANKER_URL` — reranker service URL
-- `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`, `NEO4J_DATABASE` — Neo4j connection settings
+Neo4j must already have `Document` nodes, a `document_embeddings` vector index, and a `document_fulltext` full-text index. Expected properties include `body`, `date`, `file_name`, `subject`, `raw_text`, and `embedding`; this repo does not provision them.
 
-For retrieval, configure a restricted read-only identity with `NEO4J_RO_URI`, `NEO4J_RO_USERNAME`, `NEO4J_RO_PASSWORD`, and `NEO4J_RO_DATABASE`. If these are omitted, `ModelManager` falls back to the regular Neo4j values. Do not use write-privileged credentials for a user-facing read/query interface.
-
-The Neo4j database must already contain the expected indexes: a vector index named `document_embeddings` and a full-text index named `document_fulltext`, both over `Document` nodes. Current query and result handling expects document properties including `body`, `date`, `file_name`, `subject`, `raw_text`, and `embedding`. Basidex does not yet create this graph or its indexes automatically.
+**Security:** the example has no authentication or per-user authorization. It can read all data visible to its Neo4j identity. Use private, non-sensitive test data only; read-only credentials do not enforce user-level access.
 
 ## Run
 
@@ -25,12 +20,4 @@ uv run python -m examples.rag_agent.embedding_example
 uv run python -m examples.rag_agent.agent_example
 ```
 
-The LLM and embedding examples contact model services. The agent example also connects to Neo4j, prints parsed user-facing and tool events, and omits reasoning text. Query templates are stored under `queries/cypher`; the system prompt is in `queries/prompts/rag_system.prompt`.
-
-## Current limitations
-
-- Questions are hard-coded in the demo; there is no chat UI or persistent conversation interface.
-- The example provides retrieval tools, but not the planned extra utilities (such as calculations/date operations), visual query history, or graph visualization.
-- Documents and indexes must be provisioned separately. Clerk ingestion and Archivist enrichment are planned, not implemented.
-
-See the [Librarian app README](../../apps/librarian/README.md) and [workspace overview](../../README.md) for the broader product plan and implementation status.
+The first two call model services; the agent example also requires Neo4j. See [Librarian](../../apps/librarian/README.md) for status and [the workspace README](../../README.md) for the roadmap.
