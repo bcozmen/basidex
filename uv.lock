@@ -113,11 +113,6 @@ wheels = [
 name = "basidex"
 version = "0.1.0"
 source = { virtual = "." }
-dependencies = [
-    { name = "models" },
-    { name = "qcypher" },
-    { name = "tools" },
-]
 
 [package.dev-dependencies]
 dev = [
@@ -126,13 +121,13 @@ dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
 ]
+examples = [
+    { name = "models" },
+    { name = "qcypher" },
+    { name = "tools" },
+]
 
 [package.metadata]
-requires-dist = [
-    { name = "models", editable = "packages/models" },
-    { name = "qcypher", editable = "packages/qcypher" },
-    { name = "tools", editable = "packages/tools" },
-]
 
 [package.metadata.requires-dev]
 dev = [
@@ -140,6 +135,11 @@ dev = [
     { name = "pre-commit", specifier = ">=4.7.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
+]
+examples = [
+    { name = "models", editable = "packages/models" },
+    { name = "qcypher", editable = "packages/qcypher" },
+    { name = "tools", editable = "packages/tools" },
 ]
 
 [[package]]

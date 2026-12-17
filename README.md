@@ -1,44 +1,36 @@
 # Basidex
 
-**An agentic, knowledge-graph RAG system for evolving business documents.** Basidex aims to ingest documents, enrich a Neo4j knowledge graph, and answer questions with evidence from authorized sources.
+**Basidex turns a company's changing document archive into a connected knowledge base that can answer questions with evidence.** Its purpose is to make cross-document facts, relationships, and history easier to retrieve without repeating expensive document analysis for every question.
 
-> **Status:** early development. Core RAG libraries and examples are available; document ingestion, graph enrichment, the user-facing app, and per-user authorization are not implemented. This is not yet a production document platform.
+Basidex is designed around an offline/online split: parse and enrich documents during initial setup and as new files arrive, then keep day-to-day RAG queries comparatively lightweight. Answers should include source evidence and respect the caller's permissions.
 
-## Architecture
+> **Status:** early development. RAG libraries and examples exist, but ingestion, graph enrichment, per-user authorization, and the user-facing app are not implemented. This is not yet a production document platform.
+
+## How it works
 
 ```mermaid
 flowchart LR
-    D[Documents] --> C[Clerk · ingestion]
+    D[Documents and updates] --> C[Clerk · ingestion]
     C --> G[(Neo4j knowledge graph)]
     G --> A[Archivist · enrichment]
     A --> G
     G --> L[Librarian · RAG]
-    L --> R[Answers with evidence]
+    L --> R[Evidence-backed answers]
 ```
 
-- **Clerk** will parse and normalize uploads, preserve metadata and permissions, and add documents over time.
-- **Archivist** will extract facts and enrich the graph without widening access to restricted sources.
-- **Librarian** will retrieve authorized evidence and answer questions. Chat UI and graph exploration are planned.
+- **Clerk** will parse uploads, preserve metadata and permissions, and add new documents over time.
+- **Archivist** will do the compute-heavy extraction and graph enrichment, initially in bulk and later incrementally.
+- **Librarian** will retrieve relevant graph evidence and answer questions. A chat UI and graph exploration are planned.
 
-## Goals and hardware target
+## Design goals
 
-Basidex aims to deliver strong answers at low operating cost. The expensive document parsing and knowledge-graph enrichment should happen in Archivist during initial setup and incrementally as new documents arrive; routine Librarian queries should stay comparatively lightweight.
+The target is good answers at low operating cost, anchored to one **RTX 4090 with 24 GB VRAM**. The hard constraint is that each workload stage fits in that budget; ingestion and serving models can be loaded and unloaded between their different lifecycles. A stretch goal is to keep the LLM, embedder, and reranker resident together.
 
-The hardware anchor is a single **RTX 4090 (24 GB VRAM)**. The hard goal is to run every workload stage within 24 GB peak VRAM by loading and unloading models across their separate lifecycles. A softer goal is to keep the online LLM, embedding model, and reranker resident together in that budget. Quality and latency must remain acceptable.
-
-Candidate model stack:
-
-| Role | Candidate |
-| --- | --- |
-| Agent LLM | Qwen4-35B-A3B |
-| Embeddings | Qwen3-Embedding-4B |
-| Reranking | Qwen3-Reranker-4B |
-| Document understanding | Docling with RapidOCR, Layout Heron, Granite Vision 4.1, and TableFormer; alternatively PaddleOCR-VL-1.6 with Qwen3-VL-4B |
-
+Current model candidates are Qwen4-35B-A3B, Qwen3-Embedding-4B, and Qwen3-Reranker-4B. For document understanding, the candidates are Docling with OCR/layout/table/vision components, or PaddleOCR-VL-1.6 with Qwen3-VL-4B. These configurations and their memory/performance trade-offs still need measurement.
 
 ## Authorization
 
-Authentication is expected to live in the API or an external identity provider; user nodes in Neo4j are not required. The server must enforce policy during retrieval across vector, full-text, hybrid, and Cypher queries. The eventual model may combine ABAC, groups, and individual grants. **Authorization is not implemented:** current examples use a single database identity and are for private test data only. Read-only credentials do not provide per-user access control.
+User authentication is expected outside Neo4j. The API must enforce permissions during vector, full-text, hybrid, and Cypher retrieval. ABAC, groups, and individual grants are under consideration. **Authorization is not implemented:** current examples use one database identity and are for private test data only; read-only credentials are not per-user access control.
 
 ## Quick start
 
@@ -46,19 +38,19 @@ Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv python install 3.12
-uv sync --all-packages --locked
+uv sync --all-packages --group examples --locked
 uv run --package tools python packages/tools/examples/example.py
 uv run pytest
 ```
 
-The tools example runs offline. To try the live RAG demo, configure model endpoints and Neo4j first; see the [RAG example guide](examples/rag_agent/README.md). The app commands are still greeting-only scaffolds.
+The tools example runs offline. For the live RAG demo, configure model endpoints and Neo4j as described in the [RAG example guide](examples/rag_agent/README.md). App commands are still scaffolds.
 
 ## Evaluation
 
-- **Development:** [CorporateBench](https://arxiv.org/abs/2608.27391), using its [Streamvibe](https://huggingface.co/datasets/epiq-ai-labs/epiq-laer-corporate-benchmark) company corpus (3,925 documents) as the approximately 4K-document development target. The benchmark also includes larger companies and reports separate knowledge-base and RAG results across tasks and scales.
+- **Development:** [CorporateBench](https://arxiv.org/abs/2608.27391), using the [Streamvibe](https://huggingface.co/datasets/epiq-ai-labs/epiq-laer-corporate-benchmark) corpus (3,925 documents).
 - **Product scale:** [EnterpriseRAG-Bench](https://github.com/onyx-dot-app/EnterpriseRAG-Bench) contains 500K+ synthetic enterprise documents and 500 questions; its [leaderboard](https://huggingface.co/spaces/onyx-dot-app/EnterpriseRAG-Bench-Leaderboard) provides a public comparison point.
 
-For context, the [Fireworks CorporateBench leaderboard](https://fireworks.ai/specialized-intelligence-index/benchmarks/legal/epiq-laer-corporatebench), updated Dec 16, 2026, reports examples from its hosted evaluation:
+Our initial Librarian baseline uses a non-LLM-parsed, unenriched graph; it is not directly comparable with the public leaderboard. For reference, the [Fireworks CorporateBench leaderboard](https://fireworks.ai/specialized-intelligence-index/benchmarks/legal/epiq-laer-corporatebench) reports:
 
 | System | Score | Cost/task | Duration/task |
 | --- | ---: | ---: | ---: |
@@ -68,19 +60,19 @@ For context, the [Fireworks CorporateBench leaderboard](https://fireworks.ai/spe
 | GPT-6 Luna | 71.7% ± 3.5 (avg@3) | $0.04 | 7m 57s |
 | **Basidex with Qwen4 35B A3B** | **~65% accuracy** | **~$0.001** | **25s/task** |
 
-**Leaderboard scores use the official 128-task protocol averaged over three runs. Basidex's preliminary result used Librarian with a non-LLM-parsed, unenriched graph and is not directly comparable to those scores; its cost estimate is unmeasured.
+## Workspace
 
-## Projects
+The uv workspace includes three apps and four packages. The root project is non-packaged: it owns workspace configuration and shared development dependencies, while the `examples` dependency group provides the libraries needed by runnable root-level examples. Applications and libraries declare their own runtime dependencies; for example, `models` depends on `qcypher`, while the root itself has no runtime dependencies.
 
-| Project | Purpose | Status |
+| Type | Project | Purpose / status |
 | --- | --- | --- |
-| [Clerk](apps/clerk/README.md) | Document ingestion | Planned |
-| [Archivist](apps/archivist/README.md) | Offline graph enrichment | Planned |
-| [Librarian](apps/librarian/README.md) | User-facing RAG | Libraries/examples available; app planned |
-| [Docuflow](packages/docuflow/README.md) | Document parsing | Prototype |
-| [Models](packages/models/README.md) | LLMs, embeddings, agents | Implemented library |
-| [Tools](packages/tools/README.md) | Search and retrieval | Implemented library |
-| [qcypher](packages/qcypher/README.md) | Cypher and prompt backends | Implemented library |
+| App | [Clerk](apps/clerk/README.md) | Document ingestion · planned |
+| App | [Archivist](apps/archivist/README.md) | Offline graph enrichment · planned |
+| App | [Librarian](apps/librarian/README.md) | User-facing RAG · app planned, agent example available |
+| Package | [Docuflow](packages/docuflow/README.md) | Document parsing · prototype |
+| Package | [Models](packages/models/README.md) | LLMs, embeddings, agents · available |
+| Package | [Tools](packages/tools/README.md) | Search and retrieval · available |
+| Package | [qcypher](packages/qcypher/README.md) | Cypher and prompt backends · available |
 
 ## Development
 

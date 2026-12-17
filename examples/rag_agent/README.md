@@ -15,9 +15,9 @@ Neo4j must already have `Document` nodes, a `document_embeddings` vector index, 
 From the workspace root:
 
 ```sh
-uv run python -m examples.rag_agent.llm_example
-uv run python -m examples.rag_agent.embedding_example
-uv run python -m examples.rag_agent.agent_example
+uv run --group examples python -m examples.rag_agent.llm_example
+uv run --group examples python -m examples.rag_agent.embedding_example
+uv run --group examples python -m examples.rag_agent.agent_example
 ```
 
 The first two call model services; the agent example also requires Neo4j. See [Librarian](../../apps/librarian/README.md) for status and [the workspace README](../../README.md) for the roadmap.
