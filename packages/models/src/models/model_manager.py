@@ -29,7 +29,7 @@ class ModelManager:
     }
     THINKING_PATTERN = r"<think>(.*?)</think>"
 
-    def __init__(self, env_file):
+    def __init__(self, env_file: str | None = ".env.dev"):
         load_dotenv(env_file, override=False)
 
         self._backend_cache = {}
@@ -93,8 +93,16 @@ class ModelManager:
         return llm
 
     def create_agent(self, tools: Sequence[Any] | None = None, **agent_kwargs: Any) -> Any:
-        """Create a LangChain graph agent using this manager's configured LLM."""
-        return build_agent(model=self.llm, tools=tools, **agent_kwargs)
+        """Create a LangChain graph agent with an ``ask(question)`` shortcut."""
+        agent = build_agent(model=self.llm, tools=tools, **agent_kwargs)
+
+        def ask(question: str) -> Any:
+            return agent.invoke(
+                {"messages": [{"role": "user", "content": question}]}
+            )
+
+        setattr(agent, "ask", ask)
+        return agent
 
     def parse_output(self, output: Any) -> dict[str, Any] | None:
         """Parse LLM/agent output and accumulate streaming messages."""

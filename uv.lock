@@ -112,6 +112,11 @@ wheels = [
 name = "basidex"
 version = "0.1.0"
 source = { virtual = "." }
+dependencies = [
+    { name = "models" },
+    { name = "qcypher" },
+    { name = "tools" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -122,6 +127,11 @@ dev = [
 ]
 
 [package.metadata]
+requires-dist = [
+    { name = "models", editable = "packages/models" },
+    { name = "qcypher", editable = "packages/qcypher" },
+    { name = "tools", editable = "packages/tools" },
+]
 
 [package.metadata.requires-dev]
 dev = [

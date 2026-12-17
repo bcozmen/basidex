@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -151,7 +152,7 @@ def test_create_agent_uses_manager_llm_and_passes_options(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     manager, _ = initialized_manager
-    expected_agent = object()
+    expected_agent = SimpleNamespace(invoke=Mock(return_value={"messages": []}))
     build_agent = Mock(return_value=expected_agent)
     monkeypatch.setattr(model_manager_module, "build_agent", build_agent)
     tools = [object()]
@@ -159,6 +160,10 @@ def test_create_agent_uses_manager_llm_and_passes_options(
     agent = manager.create_agent(tools=tools, system_prompt="Be helpful.")
 
     assert agent is expected_agent
+    assert agent.ask("hello") == {"messages": []}
+    expected_agent.invoke.assert_called_once_with(
+        {"messages": [{"role": "user", "content": "hello"}]}
+    )
     build_agent.assert_called_once_with(
         model=manager.llm,
         tools=tools,

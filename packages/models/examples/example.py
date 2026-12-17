@@ -1,7 +1,8 @@
 """Runnable examples for ModelManager.
 
 Set the service variables expected by ModelManager (or point
-BASIDEX_ENV_FILE at a dotenv file), then run ``python -m models.example``.
+BASIDEX_ENV_FILE at a dotenv file), then run this from the workspace root with
+``uv run --package models python packages/models/examples/example.py``.
 """
 
 import json
@@ -10,7 +11,7 @@ from typing import Any
 
 from langchain_core.tools import tool
 
-from .model_manager import ModelManager
+from models.model_manager import ModelManager
 
 
 def _print_parsed(manager: ModelManager, output: Any) -> None:
@@ -28,7 +29,7 @@ def _print_parsed(manager: ModelManager, output: Any) -> None:
 
 
 def main() -> None:
-    env_file = os.environ.get("BASIDEX_ENV_FILE", ".env")
+    env_file = os.environ.get("BASIDEX_ENV_FILE", ".env.dev")
     manager = ModelManager(env_file=env_file)
 
     print("=== Direct LLM call ===")

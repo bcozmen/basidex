@@ -2,7 +2,11 @@
 name = "basidex"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "models",
+    "qcypher",
+    "tools",
+]
 
 [tool.uv]
 package = false
@@ -12,6 +16,11 @@ members = [
     "packages/*",
     "apps/*",
 ]
+
+[tool.uv.sources]
+models = { workspace = true }
+qcypher = { workspace = true }
+tools = { workspace = true }
 
 [dependency-groups]
 dev = [
