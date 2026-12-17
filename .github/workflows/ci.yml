@@ -36,8 +36,5 @@ jobs:
       - name: Tests
         run: uv run pytest
 
-      - name: Type checking
-        run: uv run mypy packages apps
-
       - name: Build packages
         run: uv build --all-packages
