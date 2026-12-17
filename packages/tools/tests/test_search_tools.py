@@ -233,6 +233,24 @@ def test_full_text_search_normalizes_before_slicing_and_serializing(
     assert all("raw_text" not in result and "embedding" not in result for result in results)
 
 
+@pytest.mark.parametrize(
+    ("element_id", "expected_id"),
+    [("4:ab12cd34:57", "4:ab12cd34:57"), (None, "graph-id-fallback.txt")],
+)
+def test_search_uses_stable_id_when_document_has_no_id_property(
+    search_tools: tuple[Any, ...],
+    element_id: str | None,
+    expected_id: str,
+) -> None:
+    tools, backend, _, _ = search_tools
+    result = backend_row("graph-id-fallback", [1.0, 0.0], 0.9)
+    result["node"]["id"] = element_id
+    del result["node"]["properties"]["id"]
+    backend.vector_rows = [result]
+
+    assert tools.vector_search("graph schema", top_k=1)[0]["id"] == expected_id
+
+
 @pytest.mark.parametrize("top_k", [None, 50])
 def test_full_text_search_applies_default_and_maximum_result_cap(
     search_tools: tuple[Any, ...], top_k: int | None

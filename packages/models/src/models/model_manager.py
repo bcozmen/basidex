@@ -5,10 +5,11 @@ from typing import Any
 
 from dotenv import load_dotenv
 from langchain.agents import create_agent as build_agent
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+from langchain_openai import OpenAIEmbeddings
 from qcypher import LangChainBackend, Neo4jBackend
 
 from .utils import Parser, get_model_name, Reranker
+from .utils.reasoning_chat_openai import ReasoningChatOpenAI as ChatOpenAI
 
 class ModelManager:
     """

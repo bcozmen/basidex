@@ -76,6 +76,35 @@ def test_local_llm_invoke_and_stream(manager: ModelManager) -> None:
     assert any(message["type"] == "answer" for message in final_chunk["full_messages"])
 
 
+def test_local_llm_with_reasoning_disabled(manager: ModelManager) -> None:
+    llm = manager.get_new_llm(
+        temperature=0,
+        max_tokens=160,
+        extra_body={
+            "chat_template_kwargs": {
+                "reasoning_effort": "off",
+                "enable_thinking": False,
+                "preserve_thinking": False,
+            }
+        },
+    )
+
+    response = llm.invoke("What is 23 times 17? Answer with the number only.")
+    parsed = manager.parse_output(response)
+
+    assert parsed is not None
+    assert [message["type"] for message in parsed["messages"]] == ["answer"]
+    assert "391" in parsed["messages"][0]["content"]
+
+    manager.clear_parser()
+    for chunk in llm.stream("What is 23 times 17? Answer with the number only."):
+        final_chunk = manager.parse_output(chunk)
+
+    assert final_chunk is not None
+    assert [message["type"] for message in final_chunk["full_messages"]] == ["answer"]
+    assert "391" in final_chunk["full_messages"][0]["content"]
+
+
 def test_local_embedding_and_reranker(manager: ModelManager) -> None:
     query_vector = manager.embed_query("What is the weather in Berlin?")
     document_vectors = manager.embed_documents(
