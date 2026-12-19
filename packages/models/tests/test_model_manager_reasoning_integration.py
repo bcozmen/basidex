@@ -1,4 +1,5 @@
 from typing import Any
+from types import SimpleNamespace
 
 import pytest
 from langchain_core.messages import AIMessageChunk
@@ -8,22 +9,22 @@ from models.model_manager import ModelManager
 from models.utils.reasoning_chat_openai import ReasoningChatOpenAI
 
 
+def make_test_settings() -> SimpleNamespace:
+    return SimpleNamespace(
+        llm_url="http://llm.test/v1",
+        embedding_url="http://embedding.test/v1",
+        reranker_url="http://reranker.test",
+        openai_api_key="EMPTY",
+        neo4j_uri="bolt://neo4j.test:7687",
+        neo4j_username="neo4j",
+        neo4j_password="password",
+        neo4j_database="neo4j",
+    )
+
+
 def test_model_manager_preserves_reasoning_for_invoke_and_stream(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    settings = {
-        "LLM_URL": "http://llm.test/v1",
-        "EMBEDDING_URL": "http://embedding.test/v1",
-        "RERANKER_URL": "http://reranker.test",
-        "NEO4J_URI": "bolt://neo4j.test:7687",
-        "NEO4J_USERNAME": "neo4j",
-        "NEO4J_PASSWORD": "password",
-        "NEO4J_DATABASE": "neo4j",
-    }
-    for key, value in settings.items():
-        monkeypatch.setenv(key, value)
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    monkeypatch.setattr(model_manager_module, "load_dotenv", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(
         model_manager_module, "get_model_name", lambda _url: "test-model"
     )
@@ -32,7 +33,7 @@ def test_model_manager_preserves_reasoning_for_invoke_and_stream(
     )
     monkeypatch.setattr(model_manager_module, "Reranker", lambda **_kwargs: object())
 
-    manager = ModelManager(env_file=None)
+    manager = ModelManager(make_test_settings())
     assert isinstance(manager.llm, ReasoningChatOpenAI)
 
     raw_response: dict[str, Any] = {
@@ -95,19 +96,6 @@ def test_model_manager_preserves_reasoning_for_invoke_and_stream(
 def test_model_manager_handles_reasoning_disabled_for_invoke_and_stream(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    settings = {
-        "LLM_URL": "http://llm.test/v1",
-        "EMBEDDING_URL": "http://embedding.test/v1",
-        "RERANKER_URL": "http://reranker.test",
-        "NEO4J_URI": "bolt://neo4j.test:7687",
-        "NEO4J_USERNAME": "neo4j",
-        "NEO4J_PASSWORD": "password",
-        "NEO4J_DATABASE": "neo4j",
-    }
-    for key, value in settings.items():
-        monkeypatch.setenv(key, value)
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    monkeypatch.setattr(model_manager_module, "load_dotenv", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(
         model_manager_module, "get_model_name", lambda _url: "test-model"
     )
@@ -116,7 +104,7 @@ def test_model_manager_handles_reasoning_disabled_for_invoke_and_stream(
     )
     monkeypatch.setattr(model_manager_module, "Reranker", lambda **_kwargs: object())
 
-    manager = ModelManager(env_file=None)
+    manager = ModelManager(make_test_settings())
     reasoning_off = {
         "chat_template_kwargs": {
             "reasoning_effort": "off",
@@ -124,7 +112,7 @@ def test_model_manager_handles_reasoning_disabled_for_invoke_and_stream(
             "preserve_thinking": False,
         }
     }
-    llm = manager.get_new_llm(extra_body=reasoning_off)
+    llm = manager.get_llm(extra_body=reasoning_off)
     manager.llm = llm
     assert llm.extra_body == reasoning_off
 

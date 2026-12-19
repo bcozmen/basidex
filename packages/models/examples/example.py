@@ -6,11 +6,11 @@ BASIDEX_ENV_FILE at a dotenv file), then run this from the workspace root with
 """
 
 import json
-import os
 from typing import Any
 
 from langchain_core.tools import tool
 
+from examples.rag_agent.common import create_manager
 from models.model_manager import ModelManager
 
 
@@ -29,8 +29,7 @@ def _print_parsed(manager: ModelManager, output: Any) -> None:
 
 
 def main() -> None:
-    env_file = os.environ.get("BASIDEX_ENV_FILE", ".env.dev")
-    manager = ModelManager(env_file=env_file)
+    manager = create_manager()
 
     print("=== Direct LLM call ===")
     response = manager.llm.invoke("Explain hybrid search in one sentence.")

@@ -28,4 +28,17 @@ class ParsedOutput(TypedDict):
     messages: list[ParsedMessage]
     is_streaming: bool
     token_usage: dict[str, Any]
+    context_window_tokens: NotRequired[int]
+    full_messages: NotRequired[list[ParsedMessage]]
+
+
+class ParsedStreamEvent(TypedDict):
+    """One structured event emitted from a streamed agent run."""
+
+    event_type: Literal["messages", "updates"]
+    node: str | None
+    message_id: str | None
+    messages: list[ParsedMessage]
+    is_streaming: bool
+    token_usage: dict[str, Any]
     full_messages: NotRequired[list[ParsedMessage]]

@@ -55,15 +55,15 @@ class DemoBackend:
         return {"data": rows, "notifications": []}
 
 
-class DemoEmbedder:
+class DemoModelManager:
     def embed_query(self, query: str, instruction: str) -> list[float]:
         print(f"Embedding query with instruction: {instruction}")
         print(f"Query: {query}")
         return [1.0, 0.0]
 
-
-class DemoReranker:
-    def rerank(self, query: str, documents: list[Any], top_n: int) -> list[Any]:
+    def rerank_documents(
+        self, query: str, documents: list[Any], top_n: int = 10
+    ) -> list[Any]:
         del query
         return documents[:top_n]
 
@@ -71,8 +71,7 @@ class DemoReranker:
 def main() -> None:
     search = SearchTools(
         backend=DemoBackend(),
-        embedder=DemoEmbedder(),
-        reranker=DemoReranker(),
+        model_manager=DemoModelManager(),
         max_results=3,
     )
 
@@ -80,6 +79,7 @@ def main() -> None:
         ("Vector search", search.vector_search("vector retrieval", top_k=2)),
         ("Full-text search", search.full_text_search("full text retrieval", top_k=2)),
         ("Hybrid search", search.hybrid_search("combine retrieval methods", top_k=2)),
+        ("Query search", search.query_search("\\RETURN 1 AS value")),
     ):
         print(f"\n=== {name} ===")
         print(json.dumps(result, indent=2, ensure_ascii=False))

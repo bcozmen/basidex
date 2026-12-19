@@ -220,4 +220,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
+*.log
 nohup.out
+logs/
+*.out

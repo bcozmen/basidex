@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from langchain_core.tools import tool
@@ -35,26 +36,20 @@ QUERY_ROOT = Path(__file__).parents[3] / "qcypher" / "src" / "qcypher" / "querie
 
 
 @pytest.fixture
-def manager(monkeypatch: pytest.MonkeyPatch) -> ModelManager:
-    settings = {
-        "LLM_URL": LLM_URL,
-        "EMBEDDING_URL": EMBEDDING_URL,
-        "RERANKER_URL": RERANKER_URL,
-        "NEO4J_URI": NEO4J_URI,
-        "NEO4J_USERNAME": "neo4j",
-        "NEO4J_PASSWORD": "password",
-        "NEO4J_DATABASE": "neo4j",
-        "NEO4J_RO_URI": NEO4J_URI,
-        "NEO4J_RO_USERNAME": "neo4j",
-        "NEO4J_RO_PASSWORD": "password",
-        "NEO4J_RO_DATABASE": "neo4j",
-    }
-    for key, value in settings.items():
-        monkeypatch.setenv(key, value)
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+def manager() -> ModelManager:
+    settings = SimpleNamespace(
+        llm_url=LLM_URL,
+        embedding_url=EMBEDDING_URL,
+        reranker_url=RERANKER_URL,
+        openai_api_key=os.environ.get("OPENAI_API_KEY", "EMPTY"),
+        neo4j_uri=NEO4J_URI,
+        neo4j_username="neo4j",
+        neo4j_password="password",
+        neo4j_database="neo4j",
+    )
 
-    instance = ModelManager(env_file=None)
-    instance.llm = instance.get_new_llm(max_tokens=160, temperature=0)
+    instance = ModelManager(settings)
+    instance.llm = instance.get_llm(max_tokens=160, temperature=0)
     return instance
 
 
@@ -77,7 +72,7 @@ def test_local_llm_invoke_and_stream(manager: ModelManager) -> None:
 
 
 def test_local_llm_with_reasoning_disabled(manager: ModelManager) -> None:
-    llm = manager.get_new_llm(
+    llm = manager.get_llm(
         temperature=0,
         max_tokens=160,
         extra_body={
@@ -140,6 +135,22 @@ def test_local_embedding_and_reranker(manager: ModelManager) -> None:
     assert all(document.score is not None for document in ranked)
 
 
+def test_health_checks_all_local_services(manager: ModelManager) -> None:
+    backend = manager.get_backend(str(QUERY_ROOT), "neo4j")
+    try:
+        result = manager.health(backend)
+    finally:
+        backend.close()
+
+    assert result["status"] == "healthy"
+    assert result["checks"] == {
+        "llm": {"status": "ok"},
+        "embedder": {"status": "ok"},
+        "reranker": {"status": "ok"},
+        "backend": {"status": "ok"},
+    }
+
+
 def test_local_neo4j_tools_and_agent_integration(manager: ModelManager) -> None:
     backend = manager.get_backend(str(QUERY_ROOT), "neo4j")
     try:
@@ -148,7 +159,7 @@ def test_local_neo4j_tools_and_agent_integration(manager: ModelManager) -> None:
             database = session.run(
                 "SHOW DATABASES YIELD name, currentStatus "
                 "WHERE name = $database RETURN currentStatus",
-                database=manager.neo4j_ro_database,
+                database=manager.neo4j_database,
             ).single()
         if database is None or database["currentStatus"] != "online":
             status = None if database is None else database["currentStatus"]
@@ -156,8 +167,7 @@ def test_local_neo4j_tools_and_agent_integration(manager: ModelManager) -> None:
 
         search_tools = SearchTools(
             backend=backend,
-            embedder=manager,
-            reranker=manager.reranker,
+            model_manager=manager,
             max_results=2,
         )
 

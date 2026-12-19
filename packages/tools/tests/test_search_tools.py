@@ -43,6 +43,11 @@ class FakeBackend:
             return {"data": self.full_text_rows, "notifications": []}
         return self.query_response
 
+    def execute_safe(self, query: str, **params: Any) -> dict[str, Any]:
+        if not query.startswith("\\"):
+            raise ValueError("Direct queries must be prefixed with a backslash")
+        return self.execute(query, **params)
+
 
 class FakeEmbedder:
     def __init__(self, vector: list[float] | None = None) -> None:
@@ -66,15 +71,29 @@ class FakeReranker:
         return documents[:top_n]
 
 
+class FakeModelManager:
+    def __init__(self, embedder: FakeEmbedder, reranker: FakeReranker) -> None:
+        self.embedder = embedder
+        self.reranker = reranker
+
+    def embed_query(self, query: str, instruction: str) -> list[float]:
+        return self.embedder.embed_query(query, instruction)
+
+    def rerank_documents(
+        self, query: str, documents: list[Any], top_n: int = 10
+    ) -> list[Any]:
+        return self.reranker.rerank(query, documents, top_n)
+
+
 @pytest.fixture
 def search_tools() -> tuple[SearchTools, FakeBackend, FakeEmbedder, FakeReranker]:
     backend = FakeBackend()
     embedder = FakeEmbedder()
     reranker = FakeReranker()
+    model_manager = FakeModelManager(embedder, reranker)
     tools = SearchTools(
-        backend,
-        embedder,
-        reranker,
+        backend=backend,
+        model_manager=model_manager,
         instruction="Find useful information",
         max_results=5,
         candidate_multiplier=3,
@@ -233,6 +252,40 @@ def test_full_text_search_normalizes_before_slicing_and_serializing(
     assert all("raw_text" not in result and "embedding" not in result for result in results)
 
 
+def test_full_text_search_tolerates_documents_without_body_or_internal_fields(
+    search_tools: tuple[Any, ...],
+) -> None:
+    tools, backend, _, _ = search_tools
+    backend.full_text_rows = [
+        {
+            "node": {
+                "id": "element-partial",
+                "labels": ["Document"],
+                "properties": {
+                    "id": "partial",
+                    "date": "2026-12-17",
+                    "file_name": "partial.txt",
+                    "subject": "Partial document",
+                },
+            },
+            "score": 0.75,
+        }
+    ]
+
+    results = tools.full_text_search("search terms", top_k=1)
+
+    assert results == [
+        {
+            "id": "partial",
+            "body": "",
+            "date": "2026-12-17",
+            "file_name": "partial.txt",
+            "subject": "Partial document",
+            "score": 0.75,
+        }
+    ]
+
+
 @pytest.mark.parametrize(
     ("element_id", "expected_id"),
     [("4:ab12cd34:57", "4:ab12cd34:57"), (None, "graph-id-fallback.txt")],
@@ -291,7 +344,7 @@ def test_hybrid_search_fuses_both_sources_then_reranks(
     assert len({result["id"] for result in results}) == len(results)
 
 
-def test_query_search_runs_direct_query_and_normalizes_response(
+def test_query_search_tool_runs_direct_query_and_normalizes_response(
     search_tools: tuple[Any, ...],
 ) -> None:
     tools, backend, _, _ = search_tools
@@ -307,6 +360,8 @@ def test_query_search_runs_direct_query_and_normalizes_response(
                         "date": "2026-12-17",
                         "file_name": "result.txt",
                         "subject": "Result",
+                        "embedding": [0.1, 0.2],
+                        "raw_text": "internal text",
                     },
                 }
             }
@@ -314,7 +369,8 @@ def test_query_search_runs_direct_query_and_normalizes_response(
         "notifications": ["Read-only query"],
     }
 
-    response = tools.query_search("\\MATCH (n) RETURN n")
+    query_search = tools.get_tools()[-1]
+    response = query_search("\\MATCH (n) RETURN n")
 
     assert backend.calls == [("\\MATCH (n) RETURN n", {})]
     assert response == {
@@ -330,6 +386,122 @@ def test_query_search_runs_direct_query_and_normalizes_response(
         ],
         "notifications": ["Read-only query"],
     }
+
+
+def test_query_search_adds_direct_query_marker_when_omitted(
+    search_tools: tuple[Any, ...],
+) -> None:
+    tools, backend, _, _ = search_tools
+
+    tools.query_search("MATCH (n) RETURN count(n)")
+
+    assert backend.calls == [("\\MATCH (n) RETURN count(n)", {})]
+
+
+def test_query_search_preserves_generic_cypher_rows(
+    search_tools: tuple[Any, ...],
+) -> None:
+    tools, backend, _, _ = search_tools
+    backend.query_response = {
+        "data": [{"count(n)": 0}],
+        "notifications": [],
+    }
+
+    response = tools.query_search("MATCH (n) RETURN count(n)")
+
+    assert response == {"data": [{"count(n)": 0}], "notifications": []}
+
+
+def test_query_search_strips_sensitive_fields_recursively(
+    search_tools: tuple[Any, ...],
+) -> None:
+    tools, backend, _, _ = search_tools
+    backend.query_response = {
+        "data": [
+            {
+                "person": {
+                    "id": "person-1",
+                    "labels": ["Person"],
+                    "properties": {
+                        "name": "Flor Wauthier",
+                        "raw_text": "hidden person data",
+                    },
+                },
+                "relationship": {"id": "rel-1", "type": "SENT", "properties": {}},
+                "document": {
+                    "id": "document-1",
+                    "labels": ["Document", "Email"],
+                    "properties": {
+                        "file_name": "mail.eml",
+                        "embedding": [0.1, 0.2],
+                        "raw_text": "hidden document data",
+                    },
+                },
+                "metadata": {"embedding": "hidden", "keep": "visible"},
+            }
+        ],
+        "notifications": [],
+    }
+
+    response = tools.query_search(
+        "MATCH (p:Person)-[r]->(n:Document) RETURN p, r, n"
+    )
+    row = response["data"][0]
+
+    assert row["person"]["properties"] == {"name": "Flor Wauthier"}
+    assert row["document"]["properties"] == {"file_name": "mail.eml"}
+    assert row["metadata"] == {"keep": "visible"}
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "MATCH (n:Document) RETURN n.embedding AS vector",
+        "MATCH (n:Document) RETURN n.raw_text AS content",
+        "MATCH (n:Document) RETURN n['embedding'] AS vector",
+        'MATCH (n:Document) RETURN n["raw_text"] AS content',
+        "MATCH (n:Document) RETURN n[$field] AS value",
+    ],
+)
+def test_query_search_rejects_sensitive_or_dynamic_property_access(
+    search_tools: tuple[Any, ...], query: str
+) -> None:
+    tools, backend, _, _ = search_tools
+
+    with pytest.raises(ValueError, match="(embedding|raw_text|Dynamic property)"):
+        tools.query_search(query)
+
+    assert backend.calls == []
+
+
+def test_query_search_caps_results_at_top_k(search_tools: tuple[Any, ...]) -> None:
+    tools, backend, _, _ = search_tools
+    backend.query_response = {
+        "data": [{"row": index} for index in range(12)],
+        "notifications": [],
+    }
+
+    response = tools.query_search("RETURN 1 AS row", top_k=3)
+
+    assert response["data"] == [{"row": 0}, {"row": 1}, {"row": 2}]
+
+
+def test_query_search_rejects_non_positive_top_k(search_tools: tuple[Any, ...]) -> None:
+    tools, backend, _, _ = search_tools
+
+    with pytest.raises(ValueError, match="top_k must be positive"):
+        tools.query_search("RETURN 1 AS row", top_k=0)
+
+    assert backend.calls == []
+
+
+def test_query_search_rejects_empty_query(search_tools: tuple[Any, ...]) -> None:
+    tools, backend, _, _ = search_tools
+
+    with pytest.raises(ValueError, match="query must not be empty"):
+        tools.query_search("  ")
+
+    assert backend.calls == []
 
 
 def test_search_methods_reject_invalid_top_k_before_backend_call(

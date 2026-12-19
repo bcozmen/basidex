@@ -10,7 +10,7 @@ from langchain_core.messages import (
 )
 
 from .llm import parse_llm_output
-from .scheme import ParsedMessage, ParsedOutput
+from .scheme import ParsedMessage, ParsedOutput, ParsedStreamEvent
 
 
 def parse_agent_output(result: Mapping[str, Any]) -> ParsedOutput:
@@ -41,7 +41,9 @@ def parse_agent_output(result: Mapping[str, Any]) -> ParsedOutput:
     }
 
 
-def parse_agent_stream_chunk(event: Mapping[str, Any]) -> dict[str, Any] | None:
+def parse_agent_stream_chunk(
+    event: Mapping[str, Any],
+) -> ParsedStreamEvent | None:
     """Parse a LangGraph v2 event from ``stream_mode=['messages', 'updates']``.
 
     Message events preserve incremental text and tool-call argument fragments.

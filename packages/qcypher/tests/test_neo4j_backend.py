@@ -112,11 +112,13 @@ def backend(monkeypatch: pytest.MonkeyPatch) -> tuple[Neo4jBackend, FakeDriver]:
         staticmethod(create_driver),
     )
     backend = Neo4jBackend(
-        str(QUERY_ROOT),
-        "neo4j://example.invalid:7687",
-        "test-user",
-        "test-password",
-        "test-database",
+        path=str(QUERY_ROOT),
+        settings=SimpleNamespace(
+            neo4j_uri="neo4j://example.invalid:7687",
+            neo4j_username="test-user",
+            neo4j_password="test-password",
+            neo4j_database="test-database",
+        ),
     )
     return backend, driver
 
@@ -132,6 +134,17 @@ def test_init_builds_driver_and_verifies_connectivity(
     )
     assert driver.connectivity_verified is True
     assert instance.database == "test-database"
+
+
+def test_health_runs_query_against_configured_database(
+    backend: tuple[Neo4jBackend, FakeDriver],
+) -> None:
+    instance, driver = backend
+
+    instance.health()
+
+    assert driver.calls == [("test-database", "RETURN 1", {})]
+    assert driver.query_result.consume_called is True
 
 
 def test_named_query_executes_with_parameters_and_normalizes_result(
@@ -234,7 +247,13 @@ def test_unknown_database_access_raises_runtime_error(monkeypatch: pytest.Monkey
         staticmethod(lambda uri, auth: driver),
     )
     instance = Neo4jBackend(
-        str(QUERY_ROOT), "neo4j://example.invalid", "user", "password", "missing-db"
+        path=str(QUERY_ROOT),
+        settings=SimpleNamespace(
+            neo4j_uri="neo4j://example.invalid",
+            neo4j_username="user",
+            neo4j_password="password",
+            neo4j_database="missing-db",
+        ),
     )
 
     with pytest.raises(RuntimeError, match="Cannot determine access mode.*missing-db"):

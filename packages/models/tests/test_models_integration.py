@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -104,12 +105,22 @@ def test_model_manager_qcypher_tools_and_agent_work_offline(
         )
     )
     manager = ModelManager.__new__(ModelManager)
+    manager.settings = SimpleNamespace(
+        llm_url="http://llm.test/v1",
+        embedding_url="http://embedding.test/v1",
+        reranker_url="http://reranker.test",
+        openai_api_key="EMPTY",
+        neo4j_uri="bolt://fake-neo4j",
+        neo4j_username="readonly",
+        neo4j_password="secret",
+        neo4j_database="test",
+    )
     manager.llm = fake_model
     manager._backend_cache = {}
-    manager.neo4j_ro_uri = "bolt://fake-neo4j"
-    manager.neo4j_ro_username = "readonly"
-    manager.neo4j_ro_password = "secret"
-    manager.neo4j_ro_database = "test"
+    manager.neo4j_uri = manager.settings.neo4j_uri
+    manager.neo4j_username = manager.settings.neo4j_username
+    manager.neo4j_password = manager.settings.neo4j_password
+    manager.neo4j_database = manager.settings.neo4j_database
     manager.parser = Parser()
 
     backend = manager.get_backend(str(QUERY_ROOT), "neo4j")
@@ -117,8 +128,7 @@ def test_model_manager_qcypher_tools_and_agent_work_offline(
     assert driver.connectivity_verified is True
     search_tools = SearchTools(
         backend=backend,
-        embedder=object(),
-        reranker=object(),
+        model_manager=manager,
     )
 
     @tool

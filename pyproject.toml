@@ -10,7 +10,10 @@ package = false
 [tool.uv.workspace]
 members = [
     "packages/*",
-    "apps/*",
+    "apps/archivist",
+    "apps/backend",
+    "apps/clerk",
+    "apps/librarian",
 ]
 
 [tool.uv.sources]

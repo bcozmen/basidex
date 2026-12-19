@@ -7,7 +7,7 @@ from clerk.model import Document, DocumentMeta, Person, ReEmail
 
 
 
-class DocumentParser:
+class CorporateBenchParser:
     def __init__(self):
         pass
 

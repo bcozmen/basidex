@@ -6,6 +6,23 @@ class Reranker:
         self.url = url
         self.model = model
 
+    def health(self) -> None:
+        response = requests.post(
+            f"{self.url}/v1/rerank",
+            json={
+                "model": self.model,
+                "query": "health check",
+                "documents": ["health check"],
+                "top_n": 1,
+            },
+            timeout=10,
+        )
+        response.raise_for_status()
+
+        results = response.json().get("results")
+        if not isinstance(results, list) or not results:
+            raise RuntimeError("Reranker returned no results")
+
     def rerank(self, query: str, documents, top_n: int = 10):
 
         if not documents:

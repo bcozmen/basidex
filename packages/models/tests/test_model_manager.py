@@ -4,36 +4,30 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from langchain_core.messages import AIMessageChunk
+from langchain_core.messages import AIMessageChunk, ToolMessage
 
 from models import model_manager as model_manager_module
 from models.model_manager import ModelManager
 
 
 @pytest.fixture
-def manager_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    values = {
-        "LLM_URL": "http://llm.test/v1",
-        "EMBEDDING_URL": "http://embedding.test/v1",
-        "RERANKER_URL": "http://reranker.test",
-        "NEO4J_URI": "bolt://neo4j-write.test:7687",
-        "NEO4J_USERNAME": "write-user",
-        "NEO4J_PASSWORD": "write-password",
-        "NEO4J_DATABASE": "write-db",
-        "NEO4J_RO_URI": "bolt://neo4j-read.test:7687",
-        "NEO4J_RO_USERNAME": "read-user",
-        "NEO4J_RO_PASSWORD": "read-password",
-        "NEO4J_RO_DATABASE": "read-db",
-    }
-    for key, value in values.items():
-        monkeypatch.setenv(key, value)
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+def manager_environment() -> SimpleNamespace:
+    return SimpleNamespace(
+        llm_url="http://llm.test/v1",
+        embedding_url="http://embedding.test/v1",
+        reranker_url="http://reranker.test",
+        openai_api_key="EMPTY",
+        neo4j_uri="bolt://neo4j-read.test:7687",
+        neo4j_username="read-user",
+        neo4j_password="read-password",
+        neo4j_database="read-db",
+    )
 
 
 @pytest.fixture
 def initialized_manager(
     monkeypatch: pytest.MonkeyPatch,
-    manager_environment: None,
+    manager_environment: SimpleNamespace,
 ) -> tuple[ModelManager, dict[str, Any]]:
     chat_models: list[object] = []
 
@@ -47,28 +41,25 @@ def initialized_manager(
         "chat_models": chat_models,
         "embedding": Mock(return_value=Mock()),
         "reranker": Mock(return_value=Mock()),
-        "load_dotenv": Mock(),
         "get_model_name": Mock(side_effect=lambda url: f"model-for-{url}"),
     }
     monkeypatch.setattr(model_manager_module, "ChatOpenAI", clients["chat"])
     monkeypatch.setattr(model_manager_module, "OpenAIEmbeddings", clients["embedding"])
     monkeypatch.setattr(model_manager_module, "Reranker", clients["reranker"])
-    monkeypatch.setattr(model_manager_module, "load_dotenv", clients["load_dotenv"])
     monkeypatch.setattr(model_manager_module, "get_model_name", clients["get_model_name"])
 
-    return ModelManager("test.env"), clients
+    return ModelManager(manager_environment), clients
 
 
-def test_init_loads_env_and_constructs_clients_without_network(
+def test_init_uses_settings_and_constructs_clients_without_network(
     initialized_manager: tuple[ModelManager, dict[str, Any]],
 ) -> None:
     manager, clients = initialized_manager
 
-    clients["load_dotenv"].assert_called_once_with("test.env", override=False)
     assert manager.llm is clients["chat_models"][0]
-    assert manager.embedding is clients["embedding"].return_value
+    assert manager.embedder is clients["embedding"].return_value
     assert manager.reranker is clients["reranker"].return_value
-    assert manager.neo4j_ro_uri == "bolt://neo4j-read.test:7687"
+    assert manager.neo4j_uri == "bolt://neo4j-read.test:7687"
 
     clients["chat"].assert_called_once_with(
         model="model-for-http://llm.test/v1",
@@ -87,23 +78,43 @@ def test_init_loads_env_and_constructs_clients_without_network(
     )
 
 
+def test_init_uses_passed_llm_arguments_as_defaults(
+    monkeypatch: pytest.MonkeyPatch,
+    manager_environment: SimpleNamespace,
+) -> None:
+    chat = Mock(return_value=object())
+    monkeypatch.setattr(model_manager_module, "ChatOpenAI", chat)
+    monkeypatch.setattr(model_manager_module, "OpenAIEmbeddings", Mock(return_value=Mock()))
+    monkeypatch.setattr(model_manager_module, "Reranker", Mock(return_value=Mock()))
+    monkeypatch.setattr(
+        model_manager_module,
+        "get_model_name",
+        Mock(side_effect=lambda url: f"model-for-{url}"),
+    )
+
+    manager = ModelManager(manager_environment, max_tokens=24000)
+
+    assert manager.llm_arguments["max_tokens"] == 24000
+    assert chat.call_args.kwargs["max_tokens"] == 24000
+
+
 def test_embedding_methods_forward_inputs_and_instruction(
     initialized_manager: tuple[ModelManager, dict[str, Any]],
 ) -> None:
     manager, _ = initialized_manager
-    manager.embedding.embed_query.return_value = [0.1, 0.2]
-    manager.embedding.embed_documents.return_value = [[0.3, 0.4]]
+    manager.embedder.embed_query.return_value = [0.1, 0.2]
+    manager.embedder.embed_documents.return_value = [[0.3, 0.4]]
 
     query_vector = manager.embed_query("question")
     document_vectors = manager.embed_documents(["document"])
 
     assert query_vector == [0.1, 0.2]
-    manager.embedding.embed_query.assert_called_once_with(
+    manager.embedder.embed_query.assert_called_once_with(
         "Instruct: Given a question, retrieve passages that answer the question.\n"
         "Query: question"
     )
     assert document_vectors == [[0.3, 0.4]]
-    manager.embedding.embed_documents.assert_called_once_with(["document"])
+    manager.embedder.embed_documents.assert_called_once_with(["document"])
 
 
 def test_embed_query_accepts_custom_instruction(
@@ -113,7 +124,7 @@ def test_embed_query_accepts_custom_instruction(
 
     manager.embed_query("query", instruction="custom instruction")
 
-    manager.embedding.embed_query.assert_called_once_with(
+    manager.embedder.embed_query.assert_called_once_with(
         "Instruct: custom instruction\nQuery: query"
     )
 
@@ -133,15 +144,15 @@ def test_rerank_documents_forwards_arguments(
     )
 
 
-def test_get_new_llm_caches_nested_default_arguments_and_respects_overrides(
+def test_get_llm_caches_nested_default_arguments_and_respects_overrides(
     initialized_manager: tuple[ModelManager, dict[str, Any]],
 ) -> None:
     manager, clients = initialized_manager
 
-    assert manager.get_new_llm() is manager.llm
-    custom_llm = manager.get_new_llm(temperature=0.25)
+    assert manager.get_llm() is manager.llm
+    custom_llm = manager.get_llm(temperature=0.25)
 
-    assert manager.get_new_llm(temperature=0.25) is custom_llm
+    assert manager.get_llm(temperature=0.25) is custom_llm
     assert custom_llm is not manager.llm
     assert clients["chat"].call_count == 2
     assert clients["chat"].call_args.kwargs["temperature"] == 0.25
@@ -171,6 +182,114 @@ def test_create_agent_uses_manager_llm_and_passes_options(
     )
 
 
+def test_agent_ask_stream_includes_conversation_history(
+    initialized_manager: tuple[ModelManager, dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager, _ = initialized_manager
+    expected_agent = SimpleNamespace(invoke=Mock(), stream=Mock(return_value=iter(())))
+    monkeypatch.setattr(model_manager_module, "build_agent", Mock(return_value=expected_agent))
+    agent = manager.create_agent()
+    history = [
+        {"role": "user", "content": "What is the alert threshold?"},
+        {"role": "assistant", "content": "It was discussed in the weekly review."},
+    ]
+
+    assert list(agent.ask_stream("Who discussed it?", history=history)) == []
+
+    expected_agent.stream.assert_called_once_with(
+        {
+            "messages": [
+                *history,
+                {"role": "user", "content": "Who discussed it?"},
+            ]
+        },
+        stream_mode=["messages", "updates"],
+        version="v2",
+    )
+
+
+def test_agent_ask_stream_yields_parsed_message_and_update_events(
+    initialized_manager: tuple[ModelManager, dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager, _ = initialized_manager
+    stream_events = [
+        {
+            "type": "messages",
+            "data": (
+                AIMessageChunk(
+                    content="Hello",
+                    id="answer-1",
+                    additional_kwargs={"reasoning_content": "Thinking"},
+                ),
+                {"langgraph_node": "model"},
+            ),
+        },
+        {
+            "type": "messages",
+            "data": (
+                AIMessageChunk(
+                    content="",
+                    id="call-1",
+                    tool_call_chunks=[
+                        {
+                            "name": "search",
+                            "args": '{"query":',
+                            "id": "call-1",
+                            "index": 0,
+                            "type": "tool_call_chunk",
+                        }
+                    ],
+                ),
+                {"langgraph_node": "model"},
+            ),
+        },
+        {
+            "type": "updates",
+            "data": {
+                "tools": {
+                    "messages": [
+                        ToolMessage(
+                            content="Found a document",
+                            tool_call_id="call-1",
+                            name="search",
+                        )
+                    ]
+                }
+            },
+        },
+    ]
+    expected_agent = SimpleNamespace(
+        invoke=Mock(), stream=Mock(return_value=iter(stream_events))
+    )
+    build_agent = Mock(return_value=expected_agent)
+    monkeypatch.setattr(model_manager_module, "build_agent", build_agent)
+
+    agent = manager.create_agent()
+
+    events = list(agent.ask_stream("hello"))
+    assert [event["event_type"] for event in events] == [
+        "messages",
+        "messages",
+        "updates",
+    ]
+    assert [message["type"] for message in events[0]["messages"]] == [
+        "reasoning",
+        "answer",
+    ]
+    assert events[0]["messages"][0]["content"] == "Thinking"
+    assert events[0]["messages"][1]["content"] == "Hello"
+    assert events[1]["messages"][0]["type"] == "tool_call"
+    assert events[2]["messages"][0]["type"] == "tool_result"
+    assert events[2]["messages"][0]["content"] == "Found a document"
+    expected_agent.stream.assert_called_once_with(
+        {"messages": [{"role": "user", "content": "hello"}]},
+        stream_mode=["messages", "updates"],
+        version="v2",
+    )
+
+
 def test_get_backend_uses_read_only_credentials_and_caches(
     initialized_manager: tuple[ModelManager, dict[str, Any]],
     monkeypatch: pytest.MonkeyPatch,
@@ -187,10 +306,7 @@ def test_get_backend_uses_read_only_credentials_and_caches(
     assert first is second is backend
     neo4j_backend.assert_called_once_with(
         path=query_path,
-        uri="bolt://neo4j-read.test:7687",
-        username="read-user",
-        password="read-password",
-        database="read-db",
+        settings=manager.settings,
     )
 
 
@@ -219,39 +335,75 @@ def test_get_backend_rejects_writable_or_unknown_backends(
         manager.get_backend("/queries", "unknown")
 
 
-def test_read_only_environment_defaults_to_primary_neo4j_settings(
+def test_read_only_settings_are_used_by_manager(
+    initialized_manager: tuple[ModelManager, dict[str, Any]],
+) -> None:
+    manager, _ = initialized_manager
+
+    assert manager.neo4j_uri == "bolt://neo4j-read.test:7687"
+    assert manager.neo4j_username == "read-user"
+    assert manager.neo4j_password == "read-password"
+    assert manager.neo4j_database == "read-db"
+
+
+def test_health_checks_services_and_optional_backend(
+    initialized_manager: tuple[ModelManager, dict[str, Any]],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    values = {
-        "LLM_URL": "http://llm.test/v1",
-        "EMBEDDING_URL": "http://embedding.test/v1",
-        "RERANKER_URL": "http://reranker.test",
-        "NEO4J_URI": "bolt://neo4j.test:7687",
-        "NEO4J_USERNAME": "neo4j-user",
-        "NEO4J_PASSWORD": "neo4j-password",
-        "NEO4J_DATABASE": "neo4j-db",
+    manager, _ = initialized_manager
+    llm = SimpleNamespace(invoke=Mock(return_value=SimpleNamespace(content="OK")))
+    get_llm = Mock(return_value=llm)
+    embed_query = Mock(return_value=[0.1, 0.2])
+    monkeypatch.setattr(manager, "get_llm", get_llm)
+    monkeypatch.setattr(manager, "embed_query", embed_query)
+    backend_health = Mock()
+    backend = SimpleNamespace(health=backend_health)
+
+    result = manager.health(backend)
+
+    assert result == {
+        "status": "healthy",
+        "checks": {
+            "llm": {"status": "ok"},
+            "embedder": {"status": "ok"},
+            "reranker": {"status": "ok"},
+            "backend": {"status": "ok"},
+        },
     }
-    for key, value in values.items():
-        monkeypatch.setenv(key, value)
-    for key in (
-        "NEO4J_RO_URI",
-        "NEO4J_RO_USERNAME",
-        "NEO4J_RO_PASSWORD",
-        "NEO4J_RO_DATABASE",
-    ):
-        monkeypatch.delenv(key, raising=False)
-    monkeypatch.setattr(model_manager_module, "load_dotenv", Mock())
-    monkeypatch.setattr(model_manager_module, "get_model_name", Mock(return_value="model"))
-    monkeypatch.setattr(model_manager_module, "ChatOpenAI", Mock(return_value=object()))
-    monkeypatch.setattr(model_manager_module, "OpenAIEmbeddings", Mock(return_value=object()))
-    monkeypatch.setattr(model_manager_module, "Reranker", Mock(return_value=object()))
+    get_llm.assert_called_once()
+    llm.invoke.assert_called_once_with("Reply with OK.")
+    embed_query.assert_called_once_with("health check")
+    manager.reranker.health.assert_called_once_with()
+    backend_health.assert_called_once_with()
 
-    manager = ModelManager("test.env")
 
-    assert manager.neo4j_ro_uri == manager.neo4j_uri
-    assert manager.neo4j_ro_username == manager.neo4j_username
-    assert manager.neo4j_ro_password == manager.neo4j_password
-    assert manager.neo4j_ro_database == manager.neo4j_database
+def test_health_reports_failures_without_skipping_other_checks(
+    initialized_manager: tuple[ModelManager, dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    manager, _ = initialized_manager
+    monkeypatch.setattr(
+        manager,
+        "get_llm",
+        Mock(return_value=SimpleNamespace(invoke=Mock(return_value=SimpleNamespace(content="")))),
+    )
+    embed_query = Mock(side_effect=ConnectionError)
+    monkeypatch.setattr(manager, "embed_query", embed_query)
+    manager.reranker.health.side_effect = TimeoutError
+
+    result = manager.health(backend=object())
+
+    assert result == {
+        "status": "unhealthy",
+        "checks": {
+            "llm": {"status": "error", "error": "RuntimeError"},
+            "embedder": {"status": "error", "error": "ConnectionError"},
+            "reranker": {"status": "error", "error": "TimeoutError"},
+            "backend": {"status": "error", "error": "TypeError"},
+        },
+    }
+    embed_query.assert_called_once_with("health check")
+    manager.reranker.health.assert_called_once_with()
 
 
 def test_parse_output_accumulates_stream_and_clear_resets_it(

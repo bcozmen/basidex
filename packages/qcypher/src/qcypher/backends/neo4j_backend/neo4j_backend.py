@@ -1,4 +1,5 @@
 from functools import cached_property
+from typing import Protocol
 
 from neo4j import GraphDatabase
 
@@ -6,20 +7,35 @@ from ..base_backend import BaseBackend
 from .normalize import normalize
 
 
+class Neo4jSettings(Protocol):
+    neo4j_uri: str
+    neo4j_username: str
+    neo4j_password: str
+    neo4j_database: str
+
+
 class Neo4jBackend(BaseBackend):
-    def __init__(self, path, uri, username, password, database):
+    def __init__(self, path, settings: Neo4jSettings):
         """Create the driver and verify that the server is reachable."""
         super().__init__(path + "/cypher", extensions=[".cypher"])
 
-        self.driver = GraphDatabase.driver(uri, auth=(username, password))
+        self.driver = GraphDatabase.driver(
+            settings.neo4j_uri,
+            auth=(settings.neo4j_username, settings.neo4j_password),
+        )
         self.driver.verify_connectivity()
-        self.database = database
+        self.database = settings.neo4j_database
 
     def get_session(self):
         return self.driver.session(database=self.database)
 
     def close(self):
         self.driver.close()
+
+    def health(self):
+        """Run a minimal query against the configured database."""
+        with self.get_session() as session:
+            session.run("RETURN 1").consume()
 
     def execute(self, query_name, identifiers=None, **params):
         if query_name.startswith("\\"):

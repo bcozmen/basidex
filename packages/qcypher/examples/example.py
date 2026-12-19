@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 from langchain_core.prompts import ChatPromptTemplate, PromptTemplate
 
@@ -44,11 +45,13 @@ def main() -> None:
 
     if args.execute_cypher:
         backend = Neo4jBackend(
-            str(QUERY_ROOT),
-            uri=os.environ["NEO4J_RO_URI"],
-            username=os.environ["NEO4J_RO_USERNAME"],
-            password=os.environ["NEO4J_RO_PASSWORD"],
-            database=os.environ["NEO4J_RO_DATABASE"],
+            path=str(QUERY_ROOT),
+            settings=SimpleNamespace(
+                neo4j_uri=os.environ["NEO4J_RO_URI"],
+                neo4j_username=os.environ["NEO4J_RO_USERNAME"],
+                neo4j_password=os.environ["NEO4J_RO_PASSWORD"],
+                neo4j_database=os.environ["NEO4J_RO_DATABASE"],
+            ),
         )
         try:
             result = backend.execute(

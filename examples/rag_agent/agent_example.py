@@ -31,8 +31,7 @@ def main() -> None:
 
         search = SearchTools(
             backend=neo4j_backend,
-            embedder=manager,
-            reranker=manager.reranker,
+            model_manager=manager,
             max_results=5,
         )
 
@@ -63,8 +62,17 @@ def main() -> None:
                 default=str,
             )
 
+        @tool
+        def query_search(query: str) -> str:
+            """Run a read-only Cypher query prefixed with a backslash."""
+            return json.dumps(
+                search.query_search(query),
+                ensure_ascii=False,
+                default=str,
+            )
+
         agent = manager.create_agent(
-            tools=[vector_search, full_text_search, hybrid_search],
+            tools=[vector_search, full_text_search, hybrid_search, query_search],
             system_prompt=system_prompt,
         )
         questions = [
