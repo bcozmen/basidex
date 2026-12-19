@@ -5,9 +5,9 @@ import { SearchActivity } from './SearchActivity'
 import type { ChatHistoryMessage, ChatTurn, ParsedMessage, ParsedStreamEvent } from './types'
 
 const suggestions = [
-  { icon: '⌕', title: 'Alert threshold calibration', prompt: 'Across meetings, what was discussed about alert-threshold calibration, and who organized each meeting?' },
-  { icon: '↗', title: 'Company leadership hierarchy', prompt: 'Who are the managers, directors, and C-level executives, and how do they fit into the company hierarchy?' },
-  { icon: '▤', title: 'Adam Garcia’s organized events', prompt: 'Which meetings or documents did Adam Garcia organize? List them in chronological order.' },
+  { icon: '✳', title: 'What is Librarian?', prompt: 'Without searching the knowledge base, use your role and tool descriptions to explain what Librarian is, its purpose, the tools available and how they help you find and cite evidence. Explain how users can inspect surfaced thinking, search queries and results, and graph visualizations. Summarize your key limits, and distinguish known capabilities from details you cannot verify.' },
+  { icon: '⌕', title: 'Themes across the archive', prompt: 'What are three recurring themes in this knowledge base? Give a concrete example for each with its source filename, subject, and date when available. Make clear this is a representative sample, not an exhaustive ranking.' },
+  { icon: '↗', title: 'Who organizes the most meetings?', prompt: 'Which five people organized the most meetings? Give each person’s count and one example meeting with its source filename. Calculate counts from the knowledge graph and note ties or coverage limits.' },
 ]
 
 function readSnapshot(event: ParsedStreamEvent, current: ParsedMessage[]): ParsedMessage[] {
